@@ -35,9 +35,10 @@ module XMonad.Actions.GridSelect (
     -- * Variations on 'gridselect'
     gridselect,
     gridselectWindow,
-    withSelectedWindow,
+    gridselectWindowByNameAndClass,
     bringSelected,
     goToSelected,
+    goToSelectedByClass,
     gridselectWorkspace,
     gridselectWorkspace',
     spawnSelected,
@@ -696,6 +697,10 @@ gridselect gsconfig elements =
 gridselectWindow :: GSConfig Window -> X (Maybe Window)
 gridselectWindow gsconf = windowMap >>= gridselect gsconf
 
+-- | Like `gridSelect' but with the current windows and their titles as elements
+gridselectWindowByNameAndClass :: GSConfig Window -> X (Maybe Window)
+gridselectWindowByNameAndClass gsconf = windowMapByNameAndClass >>= gridselect gsconf
+
 -- | Brings up a 2D grid of windows in the center of the screen, and one can
 -- select a window with cursors keys. The selected window is then passed to
 -- a callback function.
@@ -704,15 +709,37 @@ withSelectedWindow callback conf = do
     mbWindow <- gridselectWindow conf
     for_ mbWindow callback
 
+withSelectedWindowByNameAndClass :: (Window -> X ()) -> GSConfig Window -> X ()
+withSelectedWindowByNameAndClass callback conf = do
+    mbWindow <- gridselectWindowByNameAndClass conf
+    for_ mbWindow callback
+
 windowMap :: X [(String,Window)]
 windowMap = do
     ws <- gets windowset
     mapM keyValuePair (W.allWindows ws)
  where keyValuePair w = (, w) <$> decorateName' w
 
+windowMapByNameAndClass :: X [(String,Window)]
+windowMapByNameAndClass = do
+    ws <- gets windowset
+    mapM keyValuePair (W.allWindows ws)
+ where keyValuePair w = (, w) <$> nameAndClassName' w
+
 decorateName' :: Window -> X String
 decorateName' w = do
   show <$> getName w
+
+decorateClassName' :: Window -> X String
+decorateClassName' w = do
+  show <$> getNameWMClass w
+
+nameAndClassName' :: Window -> X String
+nameAndClassName' w = do
+    wmclass <- decorateClassName' w
+    name <- decorateName' w
+    return (wmclass ++ " " ++ name)
+  -- liftA2 (++) (show <$> getNameWMClass w) (show <$> getName w)
 
 -- | Builds a default gs config from a colorizer function.
 buildDefaultGSConfig :: (a -> Bool -> X (String,String)) -> GSConfig a
@@ -728,6 +755,10 @@ bringSelected = withSelectedWindow $ \w -> do
 -- | Switches to selected window's workspace and focuses that window.
 goToSelected :: GSConfig Window -> X ()
 goToSelected = withSelectedWindow $ windows . W.focusWindow
+
+-- | Switches to selected window's workspace and focuses that window.
+goToSelectedByClass :: GSConfig Window -> X ()
+goToSelectedByClass = withSelectedWindowByNameAndClass $ windows . W.focusWindow
 
 -- | Select an application to spawn from a given list
 spawnSelected :: GSConfig String -> [String] -> X ()
